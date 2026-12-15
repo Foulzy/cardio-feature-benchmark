@@ -1,4 +1,4 @@
-"""Run both feature-importance methods on the same Cleveland model."""
+"""Run all feature-importance methods on the same Cleveland model."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +16,7 @@ from cardio_benchmark.data import (
     load_cleveland,
 )
 from cardio_benchmark.methods.mdi import build_mdi_table_from_training_result
+from cardio_benchmark.methods.mdi_oob import build_mdi_oob_table_from_training_result
 from cardio_benchmark.methods.permutation import compute_permutation_importance
 from cardio_benchmark.model import train_random_forest
 
@@ -81,7 +82,7 @@ def compare_rankings(mdi: pd.DataFrame, permutation: pd.DataFrame) -> float | No
 
 
 def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResult:
-    """Train once and return both rankings and the test ROC-AUC."""
+    """Train once and return all rankings and the test ROC-AUC."""
     x, y = load_cleveland(config.data_path)
     trained = train_random_forest(
         x,
@@ -92,6 +93,7 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
         seed=config.seed,
     )
     mdi = build_mdi_table_from_training_result(trained)
+    mdi_oob = build_mdi_oob_table_from_training_result(trained)
     permutation = compute_permutation_importance(
         trained.pipeline,
         trained.x_test,
@@ -100,5 +102,5 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
         n_repeats=config.n_repeats,
     )
     spearman = compare_rankings(mdi, permutation)
-    rankings = pd.concat([mdi, permutation], ignore_index=True).loc[:, list(RANKING_COLUMNS)]
+    rankings = pd.concat([mdi, permutation, mdi_oob], ignore_index=True).loc[:, list(RANKING_COLUMNS)]
     return BenchmarkResult(rankings, trained.roc_auc, spearman, config)

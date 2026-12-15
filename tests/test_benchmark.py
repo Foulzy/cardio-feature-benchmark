@@ -92,7 +92,7 @@ def test_run_benchmark_trains_once_and_returns_one_export(tmp_path, monkeypatch)
     assert result.config == config
     assert 0.0 <= result.roc_auc <= 1.0
     assert result.rankings.columns.tolist() == ["method", "feature", "importance", "rank"]
-    assert result.rankings.groupby("method").size().to_dict() == {"mdi": 13, "permutation": 13}
+    assert result.rankings.groupby("method").size().to_dict() == {"mdi": 13, "permutation": 13, "mdi_oob": 13}
     for _, group in result.rankings.groupby("method"):
         assert set(group["feature"]) == set(FEATURES)
 

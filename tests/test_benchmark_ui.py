@@ -7,9 +7,9 @@ class NormalizeResultTests(unittest.TestCase):
     def test_demo_matches_shared_contract(self):
         view = normalize_result(demo_result())
         self.assertEqual(view.mode, "demo")
-        self.assertEqual(len(view.rankings), 6)
+        self.assertEqual(len(view.rankings), 9)
         self.assertEqual(dict(view.config), {})
-        self.assertEqual({row.method for row in view.rankings}, {"mdi", "permutation"})
+        self.assertEqual({row.method for row in view.rankings}, {"mdi", "permutation", "mdi_oob"})
 
     def test_rejects_mismatched_feature_sets(self):
         result = demo_result()

@@ -8,7 +8,7 @@ from math import isfinite
 from typing import Any
 
 
-METHODS = ("mdi", "permutation")
+METHODS = ("mdi", "permutation", "mdi_oob")
 
 
 @dataclass(frozen=True)
@@ -77,9 +77,9 @@ def normalize_result(result: Mapping[str, Any]) -> BenchmarkView:
         method: {row.feature for row in rows if row.method == method} for method in METHODS
     }
     if any(not feature_sets[method] for method in METHODS):
-        raise ValueError("rankings должен содержать mdi и permutation")
-    if feature_sets["mdi"] != feature_sets["permutation"]:
-        raise ValueError("Оба метода должны использовать одинаковый набор признаков")
+        raise ValueError("rankings должен содержать mdi, permutation и mdi_oob")
+    if any(feature_sets[method] != feature_sets["mdi"] for method in METHODS):
+        raise ValueError("Все методы должны использовать одинаковый набор признаков")
 
     raw_config = result.get("config", {})
     if not isinstance(raw_config, Mapping):
@@ -107,6 +107,9 @@ def demo_result() -> dict[str, Any]:
             {"method": "permutation", "feature": "cp", "importance": 0.18, "rank": 1.0},
             {"method": "permutation", "feature": "thalach", "importance": 0.14, "rank": 2.0},
             {"method": "permutation", "feature": "oldpeak", "importance": 0.08, "rank": 3.0},
+            {"method": "mdi_oob", "feature": "thalach", "importance": 0.31, "rank": 1.0},
+            {"method": "mdi_oob", "feature": "cp", "importance": 0.22, "rank": 2.0},
+            {"method": "mdi_oob", "feature": "oldpeak", "importance": -0.04, "rank": 3.0},
         ],
     }
 
