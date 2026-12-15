@@ -144,3 +144,40 @@ def test_real_cleveland_dataset_pipeline() -> None:
         == len(res.pipeline.named_steps["rf"].feature_importances_)
     )
     assert 0.5 <= res.roc_auc <= 1.0
+def test_prefix_collision_and_empty_feature():
+    x, y = _make_cardio_sample()
+    x["cp_type"] = x["sex"]
+    x["empty"] = np.nan
+    result = train_random_forest(x, y, ["empty"], ["cp", "cp_type"])
+    assert result.transformed_to_original == ["empty"] + ["cp"] * 4 + ["cp_type"] * 2
+
+
+def test_development_isolation():
+    from cardio_benchmark.evaluation import fit_development
+
+    x, y = _make_cardio_sample(100)
+    dev, train, test = fit_development(x, y)
+    valid = dev.x_test.index
+    assert (len(train), len(valid), len(test)) == (60, 20, 20)
+    assert train.append(valid).append(test).sort_values().equals(x.index)
+    assert test.equals(train_random_forest(x, y).x_test.index)
+    x.loc[valid.union(test), "age"] = 10000
+    changed, _, _ = fit_development(x, y)
+    imputer = changed.pipeline["preprocess"].named_transformers_["num"]["imputer"]
+    assert imputer.statistics_[0] == x.loc[train, "age"].median()
+
+
+def test_external_sets(tmp_path):
+    from zipfile import ZipFile
+    from cardio_benchmark.evaluation import CENTERS, external_sets
+
+    path = tmp_path / "heart.zip"
+    with ZipFile(path, "w") as archive:
+        for center, size in CENTERS.items():
+            archive.writestr(f"processed.{center}.data", "1,1,1,0,0,1,1,1,1,0,1,?,3,4\n" * size)
+    sets = list(external_sets(path))
+    assert len(sets) == 3
+    for center, x, y in sets:
+        assert len(x) == CENTERS[center]
+        assert x[["ca", "chol", "trestbps"]].isna().all().all()
+        assert y.eq(1).all()

@@ -35,28 +35,11 @@ def _resolve_feature_names_out(
     categorical_features: list[str],
 ) -> list[str]:
     """Сопоставляет каждый выход ColumnTransformer с исходным столбцом в точном порядке входов леса."""
-    feature_names_out = preprocessor.get_feature_names_out()
-    mapped: list[str] = []
-
-    for out_name in feature_names_out:
-        out_str = str(out_name)
-        if out_str.startswith("num__"):
-            col_name = out_str.removeprefix("num__")
-            if col_name not in numeric_features:
-                raise ValueError(f"Неизвестный числовой признак после трансформации: {col_name}")
-            mapped.append(col_name)
-        elif out_str.startswith("cat__"):
-            remainder = out_str.removeprefix("cat__")
-            matched_cat = next(
-                (col for col in categorical_features if remainder == col or remainder.startswith(f"{col}_")),
-                None,
-            )
-            if matched_cat is None:
-                raise ValueError(f"Неизвестный категориальный выход энкодера: {out_str}")
-            mapped.append(matched_cat)
-        else:
-            raise ValueError(f"Неожиданный префикс признака в ColumnTransformer: {out_str}")
-
+    mapped = list(numeric_features)
+    if categorical_features:
+        encoder = preprocessor.named_transformers_["cat"].named_steps["onehot"]
+        for column, categories in zip(categorical_features, encoder.categories_, strict=True):
+            mapped.extend([column] * len(categories))
     return mapped
 
 
@@ -110,13 +93,13 @@ def train_random_forest(
 
     numeric_transformer = Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+            ("imputer", SimpleImputer(keep_empty_features=True, strategy="median")),
         ]
     )
 
     categorical_transformer = Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("imputer", SimpleImputer(keep_empty_features=True, strategy="most_frequent")),
             ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
         ]
     )
