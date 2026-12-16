@@ -64,3 +64,20 @@ result.rankings.to_csv("feature_rankings.csv", index=False)
 ```
 
 `BenchmarkConfig` также принимает `data_path`. `BenchmarkResult` содержит `rankings` (DataFrame), `roc_auc`, `spearman` и `config`. Оба метода используют один обученный пайплайн. Ранг 1 означает самую высокую важность, равные оценки получают среднее место. Если ранги хотя бы одного метода одинаковы, `spearman` возвращается как `None`.
+
+### SHAP для общего прогона
+
+Установите дополнительную зависимость после основной установки проекта.
+
+```bash
+python -m pip install -e ".[shap]"
+```
+
+```python
+from cardio_benchmark.benchmark import BenchmarkConfig, run_benchmark
+
+result = run_benchmark(BenchmarkConfig(include_shap=True))
+result.rankings[result.rankings["method"] == "shap"].to_csv("shap_cleveland.csv", index=False)
+```
+
+TreeSHAP рассчитывает вклады в вероятность класса `1` на отложенной выборке. Для каждого наблюдения сначала суммируются знаковые вклады one-hot колонок исходного признака. В рейтинг идёт среднее абсолютное значение этой суммы по наблюдениям. Столбцы рейтинга совпадают с форматом MDI и Permutation Importance. Поле `spearman` описывает согласие MDI и Permutation Importance.

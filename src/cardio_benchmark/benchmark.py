@@ -17,6 +17,7 @@ from cardio_benchmark.data import (
 )
 from cardio_benchmark.methods.mdi import build_mdi_table_from_training_result
 from cardio_benchmark.methods.permutation import compute_permutation_importance
+from cardio_benchmark.methods.shap import build_shap_table
 from cardio_benchmark.model import train_random_forest
 
 RANKING_COLUMNS = ("method", "feature", "importance", "rank")
@@ -29,6 +30,7 @@ class BenchmarkConfig:
     test_size: float = 0.2
     n_repeats: int = 10
     metric: Literal["roc_auc"] = field(default="roc_auc", init=False)
+    include_shap: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,7 @@ def compare_rankings(mdi: pd.DataFrame, permutation: pd.DataFrame) -> float | No
 
 
 def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResult:
-    """Train once and return both rankings and the test ROC-AUC."""
+    """Train once and return the requested rankings and test ROC-AUC."""
     x, y = load_cleveland(config.data_path)
     trained = train_random_forest(
         x,
@@ -100,5 +102,8 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
         n_repeats=config.n_repeats,
     )
     spearman = compare_rankings(mdi, permutation)
-    rankings = pd.concat([mdi, permutation], ignore_index=True).loc[:, list(RANKING_COLUMNS)]
+    tables = [mdi, permutation]
+    if config.include_shap:
+        tables.append(build_shap_table(trained))
+    rankings = pd.concat(tables, ignore_index=True).loc[:, list(RANKING_COLUMNS)]
     return BenchmarkResult(rankings, trained.roc_auc, spearman, config)
