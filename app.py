@@ -6,6 +6,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
+from urllib.request import urlopen
+import hashlib
+import ssl
+import certifi
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -15,6 +19,24 @@ from benchmark_ui import BenchmarkView, demo_result, normalize_result
 
 
 st.set_page_config(page_title="Cardio Feature Lab", page_icon="♡", layout="wide")
+
+
+
+def cleveland_path() -> Path:
+    """Keep a verified copy for local runs and hosted Streamlit."""
+    from cardio_benchmark.data import CLEVELAND_URL, DEFAULT_DATA_PATH
+
+    path = Path(DEFAULT_DATA_PATH)
+    if path.is_file():
+        return path
+    with urlopen(CLEVELAND_URL, timeout=30, context=ssl.create_default_context(cafile=certifi.where())) as response:
+        content = response.read()
+    digest = hashlib.sha256(content).hexdigest()
+    if digest != "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8":
+        raise ValueError("Контрольная сумма датасета Cleveland не совпала.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return path
 
 
 def load_runner() -> tuple[Callable[[Mapping[str, Any]], Mapping[str, Any]], bool]:
@@ -31,6 +53,7 @@ def load_runner() -> tuple[Callable[[Mapping[str, Any]], Mapping[str, Any]], boo
     def run(config: Mapping[str, Any]) -> Mapping[str, Any]:
         result = run_benchmark(
             BenchmarkConfig(
+                data_path=cleveland_path(),
                 seed=config["seed"],
                 test_size=config["test_size"],
                 n_repeats=config["n_repeats"],
@@ -91,6 +114,23 @@ def rank_chart(table: pd.DataFrame) -> go.Figure:
         hovermode="y unified",
     )
     return figure
+
+
+def clinical_charts(features: pd.DataFrame, target: pd.Series, selected: str) -> tuple[go.Figure, go.Figure]:
+    """Plot a numeric feature and its within-class correlations."""
+    from cardio_benchmark.data import NUMERIC_FEATURES
+
+    box = go.Figure()
+    bars = go.Figure()
+    for label in (0, 1):
+        group = features.loc[target == label]
+        name = f"Класс {label}"
+        box.add_trace(go.Box(y=group[selected].dropna(), name=name, boxpoints="outliers"))
+        correlations = group[list(NUMERIC_FEATURES)].corr(method="spearman")[selected].drop(index=selected).dropna()
+        bars.add_trace(go.Bar(name=name, x=correlations.index, y=correlations.values))
+    box.update_layout(title=f"Распределение {selected} по классам", yaxis_title=selected)
+    bars.update_layout(title=f"Корреляции с {selected} внутри классов", barmode="group", yaxis_title="Спирмен", yaxis_range=[-1, 1])
+    return box, bars
 
 
 def apply_styles() -> None:
@@ -205,6 +245,7 @@ def main() -> None:
     chart_col, download_col = st.columns([2.2, 1])
     with chart_col:
         st.subheader("Как расходятся ранги")
+        st.caption("Линии показывают места признаков по MDI и Permutation. Ранг 1 — наивысшая важность.")
         st.plotly_chart(rank_chart(table), config={"displayModeBar": False})
     with download_col:
         st.subheader("Результат запуска")
@@ -220,6 +261,24 @@ def main() -> None:
             width="stretch", on_click="ignore",
         )
         st.caption("Скачивание использует сохранённый результат и не запускает обучение повторно.")
+
+    st.subheader("Данные внутри классов")
+    st.caption("Random Forest — модель; MDI и Permutation — методы оценки важности; ROC-AUC — метрика качества модели. Графики ниже описывают данные, а не причинность.")
+    try:
+        from cardio_benchmark.data import NUMERIC_FEATURES, load_cleveland
+        features, target = load_cleveland(cleveland_path())
+    except (ImportError, OSError, ValueError) as error:
+        st.info(f"Графики данных недоступны: {error}")
+    else:
+        selected = st.selectbox("Числовой признак", NUMERIC_FEATURES)
+        box, corr = clinical_charts(features, target, selected)
+        left, right = st.columns(2)
+        with left:
+            st.plotly_chart(box, config={"displayModeBar": False})
+            st.caption("Бокс-плот показывает медиану, разброс и выбросы выбранного признака по двум классам.")
+        with right:
+            st.plotly_chart(corr, config={"displayModeBar": False})
+            st.caption("Столбцы сравнивают корреляции Спирмена с другими числовыми признаками отдельно внутри классов. Пропуски исключаются попарно.")
 
 
 if __name__ == "__main__":
