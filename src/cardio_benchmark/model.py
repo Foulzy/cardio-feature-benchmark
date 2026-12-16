@@ -19,6 +19,8 @@ class TrainingResult:
     """Результат обучения пайплайна Random Forest и оценки на отложенной выборке."""
 
     pipeline: Pipeline
+    x_train: pd.DataFrame
+    y_train: pd.Series
     x_test: pd.DataFrame
     y_test: pd.Series
     roc_auc: float
@@ -156,6 +158,8 @@ def train_random_forest(
 
     return TrainingResult(
         pipeline=pipeline,
+        x_train=x_train,
+        y_train=y_train,
         x_test=x_test,
         y_test=y_test,
         roc_auc=roc_auc,

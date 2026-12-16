@@ -1,4 +1,4 @@
-"""Run both feature-importance methods on the same Cleveland model."""
+"""Run all feature-importance methods on the same Cleveland model."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +16,7 @@ from cardio_benchmark.data import (
     load_cleveland,
 )
 from cardio_benchmark.methods.mdi import build_mdi_table_from_training_result
+from cardio_benchmark.methods.mdi_oob import build_mdi_oob_table_from_training_result
 from cardio_benchmark.methods.permutation import compute_permutation_importance
 from cardio_benchmark.methods.shap import build_shap_table
 from cardio_benchmark.model import train_random_forest
@@ -94,6 +95,7 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
         seed=config.seed,
     )
     mdi = build_mdi_table_from_training_result(trained)
+    mdi_oob = build_mdi_oob_table_from_training_result(trained)
     permutation = compute_permutation_importance(
         trained.pipeline,
         trained.x_test,
@@ -102,7 +104,7 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
         n_repeats=config.n_repeats,
     )
     spearman = compare_rankings(mdi, permutation)
-    tables = [mdi, permutation]
+    tables = [mdi, permutation, mdi_oob]
     if config.include_shap:
         tables.append(build_shap_table(trained))
     rankings = pd.concat(tables, ignore_index=True).loc[:, list(RANKING_COLUMNS)]

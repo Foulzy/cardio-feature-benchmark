@@ -55,9 +55,11 @@ def rankings_frame(view: BenchmarkView) -> pd.DataFrame:
             "Признак": rank.index,
             "Ранг MDI": rank["mdi"].values,
             "Ранг Permutation": rank["permutation"].values,
+            "Ранг MDI-OOB": rank["mdi_oob"].values,
             "Разница рангов": (rank["mdi"] - rank["permutation"]).abs().values,
             "Важность MDI": importance["mdi"].values,
             "Важность Permutation": importance["permutation"].values,
+            "Важность MDI-OOB": importance["mdi_oob"].values,
         }
     )
     return table.sort_values(["Ранг MDI", "Признак"]).reset_index(drop=True)
@@ -65,8 +67,8 @@ def rankings_frame(view: BenchmarkView) -> pd.DataFrame:
 
 def rank_chart(table: pd.DataFrame) -> go.Figure:
     figure = go.Figure()
-    colors = {"Ранг MDI": "#356AE6", "Ранг Permutation": "#25A18E"}
-    for column in ("Ранг MDI", "Ранг Permutation"):
+    colors = {"Ранг MDI": "#356AE6", "Ранг Permutation": "#25A18E", "Ранг MDI-OOB": "#E09B35"}
+    for column in ("Ранг MDI", "Ранг Permutation", "Ранг MDI-OOB"):
         figure.add_trace(
             go.Scatter(
                 x=table[column],
@@ -77,7 +79,7 @@ def rank_chart(table: pd.DataFrame) -> go.Figure:
                 marker={"size": 10, "line": {"color": "white", "width": 2}},
             )
         )
-    max_rank = float(table[["Ранг MDI", "Ранг Permutation"]].max().max())
+    max_rank = float(table[["Ранг MDI", "Ранг Permutation", "Ранг MDI-OOB"]].max().max())
     figure.update_layout(
         height=max(330, 54 * len(table)),
         margin={"l": 10, "r": 20, "t": 35, "b": 20},
