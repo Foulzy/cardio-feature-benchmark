@@ -2,6 +2,7 @@
 streamlit>=1.49,<2
 pandas>=2.2,<3
 plotly>=5.24,<7
+certifi>=2024.8
 numpy>=1.26,<3
 scipy>=1.11,<2
 scikit-learn>=1.4,<2
