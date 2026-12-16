@@ -57,6 +57,7 @@ def load_runner() -> tuple[Callable[[Mapping[str, Any]], Mapping[str, Any]], boo
                 seed=config["seed"],
                 test_size=config["test_size"],
                 n_repeats=config["n_repeats"],
+                include_shap=config.get("include_shap", False),
             )
         )
         return {
@@ -85,13 +86,17 @@ def rankings_frame(view: BenchmarkView) -> pd.DataFrame:
             "Важность MDI-OOB": importance["mdi_oob"].values,
         }
     )
+    if "shap" in rank.columns:
+        table["Ранг SHAP"] = rank["shap"].values
+        table["Важность SHAP"] = importance["shap"].values
     return table.sort_values(["Ранг MDI", "Признак"]).reset_index(drop=True)
 
 
 def rank_chart(table: pd.DataFrame) -> go.Figure:
     figure = go.Figure()
-    colors = {"Ранг MDI": "#356AE6", "Ранг Permutation": "#25A18E", "Ранг MDI-OOB": "#E09B35"}
-    for column in ("Ранг MDI", "Ранг Permutation", "Ранг MDI-OOB"):
+    colors = {"Ранг MDI": "#356AE6", "Ранг Permutation": "#25A18E", "Ранг MDI-OOB": "#E09B35", "Ранг SHAP": "#9954C8"}
+    rank_columns = [column for column in colors if column in table]
+    for column in rank_columns:
         figure.add_trace(
             go.Scatter(
                 x=table[column],
@@ -102,7 +107,7 @@ def rank_chart(table: pd.DataFrame) -> go.Figure:
                 marker={"size": 10, "line": {"color": "white", "width": 2}},
             )
         )
-    max_rank = float(table[["Ранг MDI", "Ранг Permutation", "Ранг MDI-OOB"]].max().max())
+    max_rank = float(table[rank_columns].max().max())
     figure.update_layout(
         height=max(330, 54 * len(table)),
         margin={"l": 10, "r": 20, "t": 35, "b": 20},
@@ -172,7 +177,7 @@ def main() -> None:
     st.markdown(
         """<section class="hero"><div class="eyebrow">Cardio Feature Lab</div>
         <h1>Сравнение важности<br>признаков сердца</h1>
-        <p>Один прогон Random Forest, два независимых метода оценки и понятное сравнение рангов для исследователя.</p></section>""",
+        <p>Один прогон Random Forest, несколько методов оценки и понятное сравнение рангов для исследователя.</p></section>""",
         unsafe_allow_html=True,
     )
 
@@ -195,6 +200,7 @@ def main() -> None:
         seed = st.number_input("Seed", min_value=0, value=42, step=1)
         test_size = st.slider("Отложенная доля", 0.1, 0.4, 0.2, 0.05)
         repeats = st.slider("Число перестановок", 5, 30, 10)
+        include_shap = st.checkbox("Добавить SHAP", value=False, disabled=is_demo)
         st.caption("Метрика модели: ROC‑AUC")
         run_clicked = st.button("Запустить сравнение", type="primary", width="stretch")
 
@@ -202,7 +208,7 @@ def main() -> None:
         st.markdown('<span class="mode-pill">Учебный пример · 3 признака</span>', unsafe_allow_html=True)
 
     if run_clicked:
-        config = {"seed": int(seed), "test_size": float(test_size), "n_repeats": int(repeats), "metric": "roc_auc"}
+        config = {"seed": int(seed), "test_size": float(test_size), "n_repeats": int(repeats), "metric": "roc_auc", "include_shap": include_shap}
         try:
             with st.spinner("Обучаем модель и сравниваем методы…"):
                 view = normalize_result(runner(config))
@@ -226,7 +232,7 @@ def main() -> None:
     table = rankings_frame(view)
     metric_a, metric_b, metric_c = st.columns(3)
     metric_a.metric("ROC‑AUC модели", f"{view.roc_auc:.3f}")
-    metric_b.metric("Спирмен", "Не определён" if view.spearman is None else f"{view.spearman:.3f}")
+    metric_b.metric("Спирмен MDI / Permutation", "Не определён" if view.spearman is None else f"{view.spearman:.3f}")
     metric_c.metric("Признаков", str(len(table)))
     if view.spearman is None:
         st.caption("Спирмен не определён: один из наборов рангов не меняется или содержит только одинаковые значения.")
@@ -245,7 +251,7 @@ def main() -> None:
     chart_col, download_col = st.columns([2.2, 1])
     with chart_col:
         st.subheader("Как расходятся ранги")
-        st.caption("Линии показывают места признаков по MDI и Permutation. Ранг 1 — наивысшая важность.")
+        st.caption("Линии показывают места признаков по всем методам сохранённого прогона. Ранг 1 — наивысшая важность.")
         st.plotly_chart(rank_chart(table), config={"displayModeBar": False})
     with download_col:
         st.subheader("Результат запуска")
@@ -263,7 +269,7 @@ def main() -> None:
         st.caption("Скачивание использует сохранённый результат и не запускает обучение повторно.")
 
     st.subheader("Данные внутри классов")
-    st.caption("Random Forest — модель; MDI и Permutation — методы оценки важности; ROC-AUC — метрика качества модели. Графики ниже описывают данные, а не причинность.")
+    st.caption("Random Forest — модель; MDI, MDI-OOB, Permutation и SHAP — методы оценки важности; ROC-AUC — метрика качества модели. Графики ниже описывают данные, а не причинность.")
     try:
         from cardio_benchmark.data import NUMERIC_FEATURES, load_cleveland
         features, target = load_cleveland(cleveland_path())

@@ -1,0 +1,22 @@
+{
+  "python": "3.12.10",
+  "data_sha256": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "test_size": 0.2,
+  "permutations": 10,
+  "trees": 100,
+  "include_shap": true,
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.10.0",
+    "scipy": "1.18.1",
+    "streamlit": "1.68.0",
+    "shap": "0.54.1"
+  },
+  "limitations": "Three seeds are a smoke check. Agreement across methods and stability across splits are different measures. Boruta is not implemented. No clinical validation."
+}

@@ -9,6 +9,7 @@ from typing import Any
 
 
 METHODS = ("mdi", "permutation", "mdi_oob")
+OPTIONAL_METHODS = ("shap",)
 
 
 @dataclass(frozen=True)
@@ -53,7 +54,7 @@ def normalize_result(result: Mapping[str, Any]) -> BenchmarkView:
             raise ValueError(f"rankings[{index}] должен быть словарём")
         method = str(raw.get("method", "")).strip().lower()
         feature = str(raw.get("feature", "")).strip()
-        if method not in METHODS:
+        if method not in METHODS + OPTIONAL_METHODS:
             raise ValueError(f"Неизвестный метод в rankings[{index}]: {method!r}")
         if not feature:
             raise ValueError(f"Пустое имя признака в rankings[{index}]")
@@ -74,11 +75,12 @@ def normalize_result(result: Mapping[str, Any]) -> BenchmarkView:
         raise ValueError("rankings не должен быть пустым")
 
     feature_sets = {
-        method: {row.feature for row in rows if row.method == method} for method in METHODS
+        method: {row.feature for row in rows if row.method == method} for method in METHODS + OPTIONAL_METHODS
+        if method in METHODS or any(row.method == method for row in rows)
     }
     if any(not feature_sets[method] for method in METHODS):
         raise ValueError("rankings должен содержать mdi, permutation и mdi_oob")
-    if any(feature_sets[method] != feature_sets["mdi"] for method in METHODS):
+    if any(features != feature_sets["mdi"] for features in feature_sets.values()):
         raise ValueError("Все методы должны использовать одинаковый набор признаков")
 
     raw_config = result.get("config", {})

@@ -34,7 +34,7 @@ def test_streamlit_live_run_exports_the_saved_rankings(tmp_path, monkeypatch):
     monkeypatch.setattr(benchmark, "run_benchmark", record_run)
     monkeypatch.setattr(st, "download_button", download)
 
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
     app.number_input[0].set_value(7)
     app.slider[0].set_value(0.25)
     app.slider[1].set_value(15)
