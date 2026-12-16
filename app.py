@@ -21,7 +21,7 @@ from benchmark_ui import BenchmarkView, demo_result, normalize_result
 st.set_page_config(page_title="Cardio Feature Lab", page_icon="♡", layout="wide")
 
 
-@st.cache_data(show_spinner=False)
+
 def cleveland_path() -> Path:
     """Keep a verified copy for local runs and hosted Streamlit."""
     from cardio_benchmark.data import CLEVELAND_URL, DEFAULT_DATA_PATH
