@@ -2,6 +2,9 @@
 
 Воспроизводимый бенчмарк методов оценки важности признаков на кардиологических данных. Streamlit показывает ROC-AUC, коэффициент Спирмена, таблицу и график трёх рейтингов и дополнительного SHAP, а также распределение выбранного числового признака и его корреляции внутри классов. CSV скачивается из сохранённого прогона.
 
+Демо Streamlit: https://cardio-feature-lab-foulzy.streamlit.app (ветка fullstack/18-deploy, Python 3.12).
+
+
 ## Данные
 
 Используем [Heart Disease, UCI](https://archive.ics.uci.edu/dataset/45/heart+disease), подвыборку Cleveland (`processed.cleveland.data`). Основной исследователь Cleveland — Robert Detrano, M.D., Ph.D. Ссылка для цитирования датасета [10.24432/C52P4X](https://doi.org/10.24432/C52P4X).
