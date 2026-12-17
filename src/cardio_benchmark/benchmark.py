@@ -15,6 +15,7 @@ from cardio_benchmark.data import (
     NUMERIC_FEATURES,
     load_cleveland,
 )
+from cardio_benchmark.methods.boruta import build_boruta_tables
 from cardio_benchmark.methods.mdi import build_mdi_table_from_training_result
 from cardio_benchmark.methods.mdi_oob import build_mdi_oob_table_from_training_result
 from cardio_benchmark.methods.permutation import compute_permutation_importance
@@ -32,6 +33,7 @@ class BenchmarkConfig:
     n_repeats: int = 10
     metric: Literal["roc_auc"] = field(default="roc_auc", init=False)
     include_shap: bool = False
+    include_boruta: bool = False
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,7 @@ class BenchmarkResult:
     roc_auc: float
     spearman: float | None
     config: BenchmarkConfig
+    boruta_selection: pd.DataFrame | None = None
 
 
 def _validated_ranks(rankings: pd.DataFrame, method: str) -> pd.DataFrame:
@@ -107,5 +110,9 @@ def run_benchmark(config: BenchmarkConfig = BenchmarkConfig()) -> BenchmarkResul
     tables = [mdi, permutation, mdi_oob]
     if config.include_shap:
         tables.append(build_shap_table(trained))
+    boruta_selection = None
+    if config.include_boruta:
+        boruta, boruta_selection = build_boruta_tables(trained, seed=config.seed)
+        tables.append(boruta)
     rankings = pd.concat(tables, ignore_index=True).loc[:, list(RANKING_COLUMNS)]
-    return BenchmarkResult(rankings, trained.roc_auc, spearman, config)
+    return BenchmarkResult(rankings, trained.roc_auc, spearman, config, boruta_selection)
