@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
+from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
@@ -13,6 +14,7 @@ import certifi
 
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.express as px
 import streamlit as st
 
 from benchmark_ui import BenchmarkView, demo_result, normalize_result
@@ -138,6 +140,95 @@ def clinical_charts(features: pd.DataFrame, target: pd.Series, selected: str) ->
     return box, bars
 
 
+def feature_importance_chart(view: BenchmarkView, selected: str) -> go.Figure:
+    rows = [row for row in view.rankings if row.feature == selected]
+    figure = go.Figure(go.Bar(
+        x=[row.method.upper().replace("PERMUTATION", "Permutation") for row in rows],
+        y=[row.importance for row in rows],
+        marker_color=["#3267df", "#1c9a83", "#e39a34", "#8c58c5"][:len(rows)],
+        customdata=[row.rank for row in rows],
+        hovertemplate="Важность: %{y:.4f}<br>Ранг: %{customdata:.2f}<extra></extra>",
+    ))
+    figure.update_layout(title=f"Важность {selected} по методам", yaxis_title="Важность", margin=dict(l=12, r=12, t=55, b=24), height=350)
+    return figure
+
+
+def feature_data_charts(features: pd.DataFrame, target: pd.Series, selected: str) -> tuple[go.Figure, go.Figure]:
+    """Show valid class slices for numeric and categorical source features."""
+    from cardio_benchmark.data import NUMERIC_FEATURES
+
+    if selected in NUMERIC_FEATURES:
+        return clinical_charts(features, target, selected)
+
+    counts = pd.crosstab(features[selected].astype("string").fillna("Пропуск"), target, normalize="columns")
+    distribution = go.Figure()
+    for label, color in ((0, "#3267df"), (1, "#e39a34")):
+        if label in counts:
+            distribution.add_trace(go.Bar(name=f"Класс {label}", x=counts.index, y=counts[label], marker_color=color))
+    distribution.update_layout(title=f"Доли значений {selected} по классам", barmode="group", yaxis_title="Доля внутри класса", height=350)
+
+    rates = pd.crosstab(features[selected].astype("string").fillna("Пропуск"), target, normalize="index")
+    class_one = rates[1] if 1 in rates else pd.Series(0, index=rates.index)
+    associations = go.Figure(go.Bar(x=class_one.index, y=class_one.values, marker_color="#1c9a83"))
+    associations.update_layout(title=f"Доля класса 1 для значений {selected}", yaxis_title="Доля класса 1", yaxis_range=[0, 1], height=350)
+    return distribution, associations
+
+
+def patient_space_chart(features: pd.DataFrame, target: pd.Series) -> go.Figure:
+    """Three raw numeric measurements, coloured by observed class."""
+    plot = features[["age", "thalach", "oldpeak"]].copy()
+    plot["Класс"] = target.map({0: "Класс 0", 1: "Класс 1"}).values
+    figure = px.scatter_3d(plot, x="age", y="thalach", z="oldpeak", color="Класс",
+                           color_discrete_map={"Класс 0": "#3267df", "Класс 1": "#e39a34"},
+                           opacity=.72, labels={"age": "Возраст", "thalach": "Макс. пульс", "oldpeak": "ST депрессия"})
+    figure.update_traces(marker={"size": 4})
+    figure.update_layout(height=490, margin=dict(l=0, r=0, t=20, b=0),
+                         scene=dict(bgcolor="#f7faff"), legend=dict(orientation="h", y=1.04))
+    return figure
+
+
+def run_insight(table: pd.DataFrame) -> str:
+    rank_columns = [column for column in table if column.startswith("Ранг ")]
+    consensus = table.assign(mean_rank=table[rank_columns].mean(axis=1)).sort_values("mean_rank").iloc[0]
+    spread = table.assign(rank_spread=table[rank_columns].max(axis=1) - table[rank_columns].min(axis=1)).sort_values("rank_spread", ascending=False).iloc[0]
+    return (f"В этом прогоне **{consensus['Признак']}** имеет лучший средний ранг по методам "
+            f"({consensus['mean_rank']:.1f}). Сильнее всего методы расходятся для **{spread['Признак']}** "
+            f"(разброс рангов {spread['rank_spread']:.1f}). Это описание текущего расчёта, а не клиническая рекомендация.")
+
+
+def agreement_chart(table: pd.DataFrame) -> go.Figure:
+    columns = [column for column in table if column.startswith("Ранг ")]
+    agreement = table[columns].corr(method="spearman")
+    names = [column.removeprefix("Ранг ") for column in columns]
+    figure = go.Figure(go.Heatmap(z=agreement.values, x=names, y=names, zmin=-1, zmax=1,
+                                  colorscale="RdBu", reversescale=True, text=agreement.round(2).values,
+                                  texttemplate="%{text}", hovertemplate="%{y} / %{x}: %{z:.2f}<extra></extra>"))
+    figure.update_layout(height=360, margin=dict(l=12, r=12, t=25, b=24))
+    return figure
+
+
+def render_feedback() -> None:
+    st.subheader("Обратная связь")
+    st.caption("Пять коротких вопросов об удобстве и корректности работы сайта. Не указывайте личные медицинские данные.")
+    with st.form("feedback_form", clear_on_submit=False):
+        ease = st.slider("1. Насколько удобно пользоваться сайтом?", 1, 5, 3)
+        charts = st.slider("2. Насколько понятны графики?", 1, 5, 3)
+        controls = st.radio("3. Корректно ли работают параметры запуска?", ["Да", "Частично", "Нет", "Не проверял(а)"], index=3, horizontal=True)
+        export = st.radio("4. Совпадает ли CSV с результатом на экране?", ["Да", "Нет", "Не проверял(а)"], index=2, horizontal=True)
+        comment = st.text_area("5. Что стоит улучшить?", max_chars=500)
+        submitted = st.form_submit_button("Сохранить отзыв")
+    if submitted:
+        st.session_state["feedback_draft"] = {"ease": ease, "charts": charts, "controls": controls, "export": export, "comment": comment}
+    if "feedback_draft" in st.session_state:
+        st.success("Отзыв сохранён в этой сессии. Пока не подключено общее хранилище, его можно скачать и передать команде.")
+        feedback_csv = pd.DataFrame([st.session_state["feedback_draft"]]).to_csv(index=False).encode("utf-8-sig")
+        st.download_button("Скачать отзыв CSV", feedback_csv, "feedback.csv", "text/csv", on_click="ignore")
+
+
+def render_footer() -> None:
+    st.markdown("<footer class='section-intro'>Cardio Feature Lab · Данные Cleveland (UCI). Результаты помогают сравнить методы и не являются медицинским заключением.</footer>", unsafe_allow_html=True)
+
+
 def apply_styles() -> None:
     st.markdown(
         """
@@ -166,6 +257,35 @@ def apply_styles() -> None:
         [data-testid="stAlert"] { background:#eef5ff !important; }
         [data-testid="stAlert"] * { color:var(--ink) !important; }
         [data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:18px; overflow:hidden; }
+        [data-testid="stAppViewContainer"] { position:relative; isolation:isolate; }
+        [data-testid="stAppViewContainer"]::before { content:""; position:fixed; width:38rem; height:38rem; right:-13rem; top:5rem; border-radius:50%; pointer-events:none; z-index:-1; background:radial-gradient(circle,#d8e9ff 0%,rgba(216,233,255,0) 68%); animation:float-bg 15s ease-in-out infinite alternate; }
+        .hero { position:relative; overflow:hidden; }
+        .hero::after { content:""; position:absolute; width:17rem; height:17rem; right:-4rem; top:-7rem; border:1px solid #b9d1f6; border-radius:48% 52% 63% 37%; transform:rotate(18deg); pointer-events:none; animation:float-bg 12s ease-in-out infinite alternate; }
+        .hero h1,.hero p,.hero .eyebrow { position:relative; z-index:1; }
+        .stButton > button, [data-testid="stDownloadButton"] button { transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }
+        .stButton > button:hover, [data-testid="stDownloadButton"] button:hover { transform:translateY(-2px); box-shadow:0 15px 26px rgba(53,106,230,.18); }
+        .section-intro { color:var(--muted); font-size:.98rem; line-height:1.55; }
+        .feature-card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:1rem 1.15rem; margin:.5rem 0; box-shadow:0 8px 24px rgba(56,94,142,.07); }
+        .feature-card strong { display:block; font-size:1.12rem; margin-bottom:.3rem; }
+        .feature-card span { color:var(--muted); font-size:.9rem; }
+        .video-card { border:1px dashed #9ab8e7; border-radius:22px; background:#f7fbff; padding:1.3rem; color:var(--muted); }
+        .st-key-mobile_rank_cards { display:none; }
+        @keyframes float-bg { from { transform:translate3d(0,0,0) rotate(0deg); } to { transform:translate3d(-2rem,2rem,0) rotate(13deg); } }
+        @media (max-width: 760px) {
+          .block-container { padding:1rem .75rem 3rem; }
+          [data-testid="stHorizontalBlock"] { flex-wrap:wrap !important; }
+          [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { min-width:100% !important; flex:1 1 100% !important; }
+          div[role="radiogroup"] { flex-wrap:wrap; }
+          .hero { padding:1.35rem 1.15rem; border-radius:22px; margin-bottom:1rem; }
+          .hero h1 { font-size:clamp(1.95rem,9vw,2.7rem); line-height:1.08; }
+          .hero p { font-size:.94rem; }
+          [data-testid="stMetric"] { padding:.85rem !important; border-radius:16px; }
+          .st-key-desktop_rank_table { display:none; }
+          .st-key-mobile_rank_cards { display:block; }
+          [data-testid="stPlotlyChart"] { min-width:0; }
+          .stButton > button, [data-testid="stDownloadButton"] button { width:100%; min-height:46px; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
         </style>
         """,
         unsafe_allow_html=True,
@@ -177,9 +297,14 @@ def main() -> None:
     st.markdown(
         """<section class="hero"><div class="eyebrow">Cardio Feature Lab</div>
         <h1>Сравнение важности<br>признаков сердца</h1>
-        <p>Один прогон Random Forest, несколько методов оценки и понятное сравнение рангов для исследователя.</p></section>""",
+        <p>Единый бенчмарк помогает исследователю сравнить важность 13 признаков сердца, увидеть расхождение методов и скачать воспроизводимый результат.</p></section>""",
         unsafe_allow_html=True,
     )
+
+    video_path = Path(__file__).parent / "assets/demo_walkthrough.mp4"
+    if video_path.is_file():
+        st.subheader("Как пользоваться сайтом")
+        st.video(video_path)
 
     try:
         runner, is_demo = load_runner()
@@ -224,6 +349,8 @@ def main() -> None:
         if not run_clicked:
             source = "Учебный пример готов." if is_demo else "Для сравнения будет использован Cleveland."
             st.info(f"{source} Настройте параметры слева и нажмите «Запустить сравнение».")
+        render_feedback()
+        render_footer()
         return
 
     if st.session_state.pop("just_completed", False):
@@ -237,54 +364,72 @@ def main() -> None:
     if view.spearman is None:
         st.caption("Спирмен не определён: один из наборов рангов не меняется или содержит только одинаковые значения.")
 
-    st.subheader("Ранги методов")
-    st.caption("Ранг 1 — самый высокий. Для чтения исходный длинный rankings преобразован в широкую таблицу; CSV сохраняется в исходном формате.")
-    st.dataframe(
-        table.style.format({
-            "Ранг MDI": "{:.2f}", "Ранг Permutation": "{:.2f}", "Разница рангов": "{:.2f}",
-            "Важность MDI": "{:.4f}", "Важность Permutation": "{:.4f}",
-        }),
-        width="stretch",
-        hide_index=True,
-    )
-
-    chart_col, download_col = st.columns([2.2, 1])
+    st.info(run_insight(table))
+    st.subheader("Обзор рангов")
+    st.caption("Нажмите на точку признака на графике: ниже откроются три среза. Ранг 1 — самый высокий. Значения и CSV относятся к одному сохранённому прогону.")
+    chart_col, table_col = st.columns([1.25, 1], gap="large")
     with chart_col:
-        st.subheader("Как расходятся ранги")
-        st.caption("Линии показывают места признаков по всем методам сохранённого прогона. Ранг 1 — наивысшая важность.")
-        st.plotly_chart(rank_chart(table), config={"displayModeBar": False})
-    with download_col:
-        st.subheader("Результат запуска")
-        config = st.session_state.get("benchmark_config", {})
-        st.write(f"Запуск: **#{st.session_state.get('run_count', 1)}**")
-        st.write(f"Seed: **{config.get('seed', 42)}**")
-        st.write(f"Отложенная доля: **{config.get('test_size', 0.2):.2f}**")
-        st.write(f"Перестановок: **{config.get('n_repeats', 10)}**")
-        rankings = pd.DataFrame([row.__dict__ for row in view.rankings])
-        csv = rankings[["method", "feature", "importance", "rank"]].to_csv(index=False).encode("utf-8-sig")
-        st.download_button(
-            "Скачать CSV", csv, "feature_rankings.csv", "text/csv",
-            width="stretch", on_click="ignore",
-        )
-        st.caption("Скачивание использует сохранённый результат и не запускает обучение повторно.")
+        event = st.plotly_chart(rank_chart(table), key="rank_overview", on_select="rerun", selection_mode="points", config={"displayModeBar": False}, width="stretch")
+    points = event.selection.points if event else []
+    clicked = points[0].get("y") if points else None
+    with table_col:
+        st.subheader("Таблица сравнения")
+        compact_columns = ["Признак"] + [column for column in table if column.startswith("Ранг ")] + ["Разница рангов"]
+        with st.container(key="desktop_rank_table"):
+            st.dataframe(table[compact_columns].style.format({column: "{:.2f}" for column in compact_columns if column != "Признак"}),
+                         width="stretch", height=640, hide_index=True)
+        with st.container(key="mobile_rank_cards"):
+            for _, row in table.iterrows():
+                ranks = " · ".join(f"{column.removeprefix('Ранг ')} {row[column]:.1f}" for column in compact_columns if column.startswith("Ранг "))
+                st.markdown(f"<div class='feature-card'><strong>{escape(str(row['Признак']))}</strong><span>{escape(ranks)}<br>Разница: {row['Разница рангов']:.1f}</span></div>", unsafe_allow_html=True)
+        with st.expander("Показать значения важности"):
+            importance_columns = ["Признак"] + [column for column in table if column.startswith("Важность ")]
+            st.dataframe(table[importance_columns].style.format({column: "{:.4f}" for column in importance_columns if column != "Признак"}), width="stretch", hide_index=True)
 
-    st.subheader("Данные внутри классов")
-    st.caption("Random Forest — модель; MDI, MDI-OOB, Permutation и SHAP — методы оценки важности; ROC-AUC — метрика качества модели. Графики ниже описывают данные, а не причинность.")
+    with st.expander("Сетка согласованности методов"):
+        st.caption("Коэффициенты Спирмена между полными рейтингами текущего прогона. При новом запуске с другими параметрами сетка пересчитывается.")
+        st.plotly_chart(agreement_chart(table), width="stretch", config={"displayModeBar": False})
+
+    st.subheader("Срез по выбранному признаку")
+    feature_names = table["Признак"].tolist()
+    if clicked in feature_names and clicked != st.session_state.get("last_chart_click"):
+        st.session_state["detail_feature"] = clicked
+        st.session_state["last_chart_click"] = clicked
+    elif not clicked:
+        st.session_state.pop("last_chart_click", None)
+    elif st.session_state.get("detail_feature") not in feature_names:
+        st.session_state["detail_feature"] = feature_names[0]
+    selected = st.selectbox("Выберите признак или нажмите точку на графике", feature_names, key="detail_feature")
+    st.caption("Первый график показывает оценки методов. Следующие два описывают исходные данные внутри классов; они не означают причинную связь.")
+    st.plotly_chart(feature_importance_chart(view, selected), width="stretch", config={"displayModeBar": False})
+
     try:
         from cardio_benchmark.data import NUMERIC_FEATURES, load_cleveland
         features, target = load_cleveland(cleveland_path())
     except (ImportError, OSError, ValueError) as error:
-        st.info(f"Графики данных недоступны: {error}")
+        st.info(f"Графики исходных данных недоступны: {error}")
     else:
-        selected = st.selectbox("Числовой признак", NUMERIC_FEATURES)
-        box, corr = clinical_charts(features, target, selected)
+        distribution, association = feature_data_charts(features, target, selected)
         left, right = st.columns(2)
         with left:
-            st.plotly_chart(box, config={"displayModeBar": False})
-            st.caption("Бокс-плот показывает медиану, разброс и выбросы выбранного признака по двум классам.")
+            st.plotly_chart(distribution, width="stretch", config={"displayModeBar": False})
+            st.caption("Распределение признака отдельно для каждого класса.")
         with right:
-            st.plotly_chart(corr, config={"displayModeBar": False})
-            st.caption("Столбцы сравнивают корреляции Спирмена с другими числовыми признаками отдельно внутри классов. Пропуски исключаются попарно.")
+            st.plotly_chart(association, width="stretch", config={"displayModeBar": False})
+            st.caption("Для числового признака — корреляции Спирмена; для категориального — доля класса 1 по значениям.")
+        st.subheader("3D обзор исходных данных")
+        st.caption("Поверните график мышью или пальцем. Оси показывают возраст, максимальный пульс и ST депрессию; цвет — наблюдаемый класс. 3D обзор дополняет точные ранги выше.")
+        st.plotly_chart(patient_space_chart(features, target), width="stretch", config={"displayModeBar": False})
+
+    st.subheader("Результат запуска")
+    config = st.session_state.get("benchmark_config", {})
+    st.caption(f"Запуск #{st.session_state.get('run_count', 1)} · seed {config.get('seed', 42)} · отложенная доля {config.get('test_size', 0.2):.2f} · перестановок {config.get('n_repeats', 10)}")
+    rankings = pd.DataFrame([row.__dict__ for row in view.rankings])
+    csv = rankings[["method", "feature", "importance", "rank"]].to_csv(index=False).encode("utf-8-sig")
+    st.download_button("Скачать CSV", csv, "feature_rankings.csv", "text/csv", width="stretch", on_click="ignore")
+    st.caption("Скачивание использует сохранённый результат и не запускает обучение повторно.")
+    render_feedback()
+    render_footer()
 
 
 if __name__ == "__main__":

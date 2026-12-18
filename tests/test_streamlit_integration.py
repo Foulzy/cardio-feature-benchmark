@@ -36,9 +36,9 @@ def test_streamlit_live_run_exports_the_saved_rankings(tmp_path, monkeypatch):
 
     app = AppTest.from_file(str(APP), default_timeout=60).run()
     app.number_input[0].set_value(7)
-    app.slider[0].set_value(0.25)
-    app.slider[1].set_value(15)
-    app.button[0].click().run()
+    next(widget for widget in app.slider if widget.label == "Отложенная доля").set_value(0.25)
+    next(widget for widget in app.slider if widget.label == "Число перестановок").set_value(15)
+    next(widget for widget in app.button if widget.label == "Запустить сравнение").click().run()
 
     assert not app.exception
     assert not app.error
@@ -49,7 +49,7 @@ def test_streamlit_live_run_exports_the_saved_rankings(tmp_path, monkeypatch):
         f"{result.roc_auc:.3f}", f"{result.spearman:.3f}", "13",
     ]
     assert len(app.dataframe[0].value) == 13
-    assert len(app.get("plotly_chart")) == 3
+    assert len(app.get("plotly_chart")) == 6
     csv = download.call_args.args[1]
     actual = pd.read_csv(BytesIO(csv))
     pd.testing.assert_frame_equal(actual, result.rankings, check_dtype=False)
@@ -68,7 +68,7 @@ def test_streamlit_explains_missing_cleveland(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: (_ for _ in ()).throw(URLError("нет доступа к UCI")))
     app = AppTest.from_file(str(APP)).run()
-    app.button[0].click().run()
+    next(widget for widget in app.button if widget.label == "Запустить сравнение").click().run()
 
     assert not app.exception
     assert len(app.error) == 1
