@@ -12,6 +12,12 @@ from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
+from urllib.parse import quote
+
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import AuthorizedSession
+from google.oauth2.service_account import Credentials
+from requests.exceptions import RequestException
 import hashlib
 import ssl
 import certifi
@@ -264,6 +270,32 @@ def append_feedback(row: tuple) -> None:
         )
 
 
+def save_feedback(row: tuple) -> None:
+    try:
+        config = st.secrets.get("feedback_google")
+    except FileNotFoundError:
+        config = None
+    if config is None:
+        append_feedback(row)
+        return
+
+    credentials = Credentials.from_service_account_info(
+        dict(config["service_account"]),
+        scopes=["https://www.googleapis.com/auth/spreadsheets"],
+    )
+    sheet_id = quote(config["spreadsheet_id"], safe="")
+    cell_range = quote(config.get("range", "A:F"), safe="")
+    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{cell_range}:append"
+    with AuthorizedSession(credentials) as session:
+        response = session.post(
+            url,
+            params={"valueInputOption": "RAW", "insertDataOption": "INSERT_ROWS"},
+            json={"values": [list(row)]},
+            timeout=10,
+        )
+        response.raise_for_status()
+
+
 def render_feedback() -> None:
     st.subheader("Обратная связь")
     st.caption("Пять коротких вопросов об удобстве и корректности работы сайта. Не указывайте личные медицинские данные.")
@@ -278,8 +310,8 @@ def render_feedback() -> None:
         row = (datetime.now(timezone.utc).isoformat(timespec="seconds"),
                ease, charts, controls, export, comment)
         try:
-            append_feedback(row)
-        except (OSError, sqlite3.Error):
+            save_feedback(row)
+        except (OSError, sqlite3.Error, KeyError, ValueError, GoogleAuthError, RequestException):
             st.error("Не удалось сохранить отзыв. Ответы остались в форме, попробуйте ещё раз позже.")
         else:
             st.success("Спасибо! Отзыв сохранён.")
