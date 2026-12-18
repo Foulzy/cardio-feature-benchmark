@@ -1,0 +1,21 @@
+services:
+  dashboard:
+    build: .
+    image: cardio-feature-benchmark-final-dashboard:latest
+    ports:
+      - "127.0.0.1:8502:8501"
+    environment:
+      FEEDBACK_DB_PATH: /var/lib/feedback/reviews.sqlite3
+    volumes:
+      - ./.feedback:/var/lib/feedback
+
+  reviews:
+    image: cardio-feature-benchmark-final-dashboard:latest
+    command: ["python", "-m", "streamlit", "run", "reviews_viewer.py", "--server.address=0.0.0.0"]
+    ports:
+      - "127.0.0.1:8503:8501"
+    environment:
+      FEEDBACK_DB_PATH: /var/lib/feedback/reviews.sqlite3
+    volumes:
+      - ./.feedback:/var/lib/feedback:ro
+      - ./reviews_viewer.py:/app/reviews_viewer.py:ro

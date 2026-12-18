@@ -1,0 +1,26 @@
+:root { --ink:#eef5ff; --muted:#b4c8e3; --line:#324966; --panel:#101f35; }
+html, body, .stApp, [data-testid="stAppViewContainer"] { color-scheme:dark !important; color:var(--ink) !important; }
+.stApp, [data-testid="stAppViewContainer"] { background:linear-gradient(135deg,#080f1e,#0c1a30 56%,#132e50) !important; }
+[data-testid="stAppViewContainer"]::before {opacity:.08}
+[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarContent"] {background:linear-gradient(150deg,#0d1b30,#142b49) !important}
+.hero {background:linear-gradient(115deg,#13243e,#173963aa)}
+.eyebrow,.detail-link strong {color:#96c1ff}
+.rank-bg {color:#76baff;--rank-accent:#57e4d7;opacity:.18}
+[data-testid="stMetric"],[data-testid="stPlotlyChart"],[data-testid="stForm"],.feature-card,[data-testid="stExpander"] details {background:var(--panel);border-color:var(--line)}
+[data-testid="stAlert"],[data-testid="stAlertContainer"],.ecg,a.detail-link,a.detail-link:hover {background:#193458 !important;border-color:#385a84}
+.ecg .pulse {stroke:#55e3cf}
+.detail-link small {color:var(--muted)}
+[data-testid="stSidebar"] .st-key-reset_run button,[data-testid="stSidebar"] .st-key-reset_run button:hover,
+[data-testid="stDownloadButton"] button,[data-testid="stFormSubmitButton"] button,
+[data-testid="stNumberInput"] input,[data-testid="stNumberInput"] button,
+[data-baseweb="input"],[data-baseweb="base-input"],[data-baseweb="textarea"],textarea,
+[data-baseweb="select"] > div,[data-baseweb="popover"] ul,[role="option"],[data-testid="stExpander"] summary {
+ background:#172e4c !important; border-color:#42618a !important;color:#eef5ff !important;
+}
+[data-testid="stSidebar"] .st-key-reset_run button *, [data-testid="stNumberInput"] button *, [data-testid="stHeader"] button *,
+[data-testid="stSidebar"] button svg, [data-testid="stSelectbox"] svg, [data-testid="stExpander"] summary * {color:#eaf3ff !important}
+[data-testid="stNumberInput"] input,textarea {-webkit-text-fill-color:#eff6ff !important}
+[role="option"]:hover,[aria-selected="true"][role="option"] {background:#29518a !important}
+[data-testid="stDataFrame"] canvas {filter:invert(1) hue-rotate(180deg)}
+[data-testid="stDataFrame"] {background:#101f35}
+[data-testid="stSidebar"] hr {border-color:#38516d}
