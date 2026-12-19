@@ -131,7 +131,8 @@ def rank_background() -> str:
             f'<rect class="rank-bar" x="182" y="{offset - 6}" width="{width}" height="12" '
             'rx="6" fill="currentColor"/></g>'
         )
-    return '<div class="rank-bg" aria-hidden="true"><svg viewBox="0 0 420 340">' + "".join(rows) + "</svg></div>"
+    diagram = '<svg viewBox="0 0 420 340">' + "".join(rows) + "</svg>"
+    return f'<div class="rank-bg" aria-hidden="true">{diagram}{diagram}</div>'
 
 
 def render_fixed_chart(figure, key):
@@ -444,8 +445,25 @@ def apply_styles() -> None:
           .stButton > button, [data-testid="stDownloadButton"] button { width:100%; min-height:46px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
-        [data-testid="stElementContainer"]:has(.rank-bg) { position:fixed; inset:0; pointer-events:none; z-index:2; overflow:visible; }
-        .rank-bg {position:fixed;right:2vw;top:18vh;width:min(36vw,52vh);opacity:.14;color:#1859db}
+        [data-testid="stMain"] {container-type:inline-size}
+        [data-testid="stElementContainer"]:has(.rank-bg) {
+            position:fixed; inset:0 0 0 auto; width:100cqw; max-width:none; pointer-events:none; overflow:hidden;
+        }
+        .rank-bg {display:none;opacity:.14;color:#1859db}
+        @container (min-width:900px) {
+            .block-container {padding-inline:5rem}
+            .rank-bg {display:block}
+            .rank-bg svg {
+                position:absolute; top:0; left:10px;
+                width:min(155px, calc(max(0px, 50cqw - 590px) + 5rem - 24px));
+                animation:rank-descent 24s linear infinite -5s;
+            }
+            .rank-bg svg:last-child {left:auto;right:10px;animation-delay:-17s}
+        }
+        @keyframes rank-descent {
+            from {transform:translateY(-100%)}
+            to {transform:translateY(100vh)}
+        }
         .rank-bg g:nth-child(odd) {color:var(--rank-accent,#008c99)}
         .rank-dot {animation:rank-sort 8s ease-in-out infinite}
         .rank-bar {transform-origin:left center;transform-box:fill-box;animation:rank-fill 8s ease-in-out infinite}
@@ -462,8 +480,8 @@ def apply_styles() -> None:
         .hero::after {display:none}
         .hero p {max-width:65%}
         [data-testid="stPlotlyChart"],[data-testid="stForm"] {background:#ffffffed;border:1px solid #dce6f3;border-radius:20px;overflow:hidden;box-shadow:0 10px 32px #2445790d}
-        @media(max-width:760px){.hero p{max-width:100%}.rank-bg{width:62vw;opacity:.08}}
-        @media(prefers-reduced-motion:reduce){.rank-bg *{animation:none}}
+        @media(max-width:760px){.hero p{max-width:100%}}
+        @media(prefers-reduced-motion:reduce){.rank-bg{display:none}}
         </style>
         """,
         unsafe_allow_html=True,
