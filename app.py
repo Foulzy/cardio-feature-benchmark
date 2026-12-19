@@ -116,23 +116,10 @@ rank_scene = st.components.v2.component(
 
 
 def rank_background() -> str:
-    # Illustrative ranks only, independent of the current experiment.
-    rows = []
-    for index, position in enumerate((3, 0, 5, 1, 4, 2)):
-        y = 40 + index * 52
-        offset = (position - index) * 52
-        width = 216 - position * 32
-        rows.append(
-            f'<g transform="translate(0 {y})">'
-            f'<path d="M28 0 C105 0 106 {offset} 182 {offset}" '
-            'fill="none" stroke="currentColor" stroke-width="2"/>'
-            '<circle cx="28" r="6" fill="currentColor"/>'
-            f'<circle class="rank-dot" style="--dy:{offset}px" cx="28" r="10" fill="currentColor"/>'
-            f'<rect class="rank-bar" x="182" y="{offset - 6}" width="{width}" height="12" '
-            'rx="6" fill="currentColor"/></g>'
-        )
-    diagram = '<svg viewBox="0 0 420 340">' + "".join(rows) + "</svg>"
-    return f'<div class="rank-bg" aria-hidden="true">{diagram}{diagram}</div>'
+    return (
+        '<div class="rank-bg" aria-hidden="true">'
+        '<span></span><span></span><span></span></div>'
+    )
 
 
 def render_fixed_chart(figure, key):
@@ -452,29 +439,26 @@ def apply_styles() -> None:
         .rank-bg {display:none;opacity:.14;color:#1859db}
         @container (min-width:900px) {
             .block-container {padding-inline:5rem}
-            .rank-bg {display:block}
-            .rank-bg svg {
-                position:absolute; top:0; left:10px;
-                width:min(155px, calc(max(0px, 50cqw - 590px) + 5rem - 24px));
-                animation:rank-descent 24s linear infinite -5s;
+            .rank-bg {
+                display:block; position:absolute; inset:0;
+                --gutter:calc(max(0px, 50cqw - 590px) + 5rem);
             }
-            .rank-bg svg:last-child {left:auto;right:10px;animation-delay:-17s}
+            .rank-bg span {
+                position:absolute; inset-block:0; width:2px; background:currentColor;
+            }
+            .rank-bg span:first-child {left:calc(var(--gutter) * .32)}
+            .rank-bg span:nth-child(2) {left:calc(var(--gutter) * .68);color:var(--rank-accent,#008c99)}
+            .rank-bg span:last-child {right:calc(var(--gutter) * .5)}
+            .rank-bg span::after {
+                content:""; position:absolute; top:-14px; left:-6px;
+                width:14px; height:14px; border-radius:50%; background:currentColor;
+                animation:rank-descent 16s linear infinite -3s;
+            }
+            .rank-bg span:nth-child(2)::after {animation-delay:-11s}
+            .rank-bg span:last-child::after {animation-delay:-7s}
         }
         @keyframes rank-descent {
-            from {transform:translateY(-100%)}
-            to {transform:translateY(100vh)}
-        }
-        .rank-bg g:nth-child(odd) {color:var(--rank-accent,#008c99)}
-        .rank-dot {animation:rank-sort 8s ease-in-out infinite}
-        .rank-bar {transform-origin:left center;transform-box:fill-box;animation:rank-fill 8s ease-in-out infinite}
-        @keyframes rank-sort {
-            0%,12%,100% {transform:translate(0,0)}
-            24%,88% {transform:translate(46px,0)}
-            42%,70% {transform:translate(154px,var(--dy))}
-        }
-        @keyframes rank-fill {
-            0%,36%,85%,100% {transform:scaleX(.06)}
-            56%,70% {transform:scaleX(1)}
+            to {transform:translateY(calc(100vh + 14px))}
         }
         .hero {background:linear-gradient(110deg,#fff 25%,#edf6ff66);border-radius:26px}
         .hero::after {display:none}
