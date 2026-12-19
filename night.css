@@ -4,12 +4,12 @@ html, body, .stApp, [data-testid="stAppViewContainer"] { color-scheme:dark !impo
 [data-testid="stAppViewContainer"]::before {opacity:.08}
 [data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarContent"] {background:linear-gradient(150deg,#0d1b30,#142b49) !important}
 .hero {background:linear-gradient(115deg,#13243e,#173963aa)}
-.eyebrow,.detail-link strong {color:#96c1ff}
+.eyebrow {color:#96c1ff}
 .rank-bg {color:#76baff;--rank-accent:#57e4d7;opacity:.18}
 [data-testid="stMetric"],[data-testid="stPlotlyChart"],[data-testid="stForm"],.feature-card,[data-testid="stExpander"] details {background:var(--panel);border-color:var(--line)}
-[data-testid="stAlert"],[data-testid="stAlertContainer"],.ecg,a.detail-link,a.detail-link:hover {background:#193458 !important;border-color:#385a84}
+[data-testid="stAlert"],[data-testid="stAlertContainer"],.ecg,.st-key-open_feature_details button,.st-key-open_feature_details button:hover {background:#193458 !important;border-color:#385a84}
 .ecg .pulse {stroke:#55e3cf}
-.detail-link small {color:var(--muted)}
+.st-key-open_feature_details button {color:var(--ink)}
 [data-testid="stSidebar"] .st-key-reset_run button,[data-testid="stSidebar"] .st-key-reset_run button:hover,
 [data-testid="stDownloadButton"] button,[data-testid="stFormSubmitButton"] button,
 [data-testid="stNumberInput"] input,[data-testid="stNumberInput"] button,

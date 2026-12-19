@@ -1,3 +1,26 @@
+const featureLabels = {
+  age: 'Возраст',
+  sex: 'Пол',
+  cp: 'Тип боли в груди',
+  trestbps: 'Артериальное давление в покое',
+  chol: 'Уровень холестерина',
+  fbs: 'Повышенный сахар крови натощак',
+  restecg: 'Результат ЭКГ в покое',
+  thalach: 'Максимальный пульс при нагрузке',
+  exang: 'Стенокардия при нагрузке',
+  oldpeak: 'Снижение сегмента ST при нагрузке',
+  slope: 'Наклон сегмента ST при нагрузке',
+  ca: 'Число крупных сосудов, видимых при обследовании',
+  thal: 'Результат исследования кровоснабжения сердца',
+};
+
+const methodLabels = {
+  MDI: 'По разбиениям в деревьях модели',
+  Permutation: 'По падению качества при перемешивании признака',
+  'MDI-OOB': 'По прогнозам деревьев на данных вне их обучения',
+  SHAP: 'По вкладу признака в прогнозы',
+};
+
 export default function ({parentElement, data, setTriggerValue}) {
   const root = parentElement.querySelector('.scene');
   const svg = root.querySelector('svg');
@@ -8,9 +31,21 @@ export default function ({parentElement, data, setTriggerValue}) {
   const n = data.features.length, m = data.methods.length;
   if(data.manual) root.dataset.selected=data.manual;
   const output = root.querySelector('output');
+  const featureLabel = i => featureLabels[data.features[i]] ?? data.features[i];
+  const rankLabel = (j, i) =>
+    `${methodLabels[data.methods[j]] ?? data.methods[j]} — место ${data.ranks[j][i]} из ${n}`;
+
   function select(i) {
     root.dataset.selected = data.features[i];
-    output.textContent = data.features[i] + '  ·  ' + data.methods.map((m,j)=>m+' '+data.ranks[j][i]).join('  ·  ');
+    const title = document.createElement('strong');
+    title.textContent = featureLabel(i);
+    const ranks = document.createElement('ul');
+    data.methods.forEach((_, j) => {
+      const row = document.createElement('li');
+      row.textContent = rankLabel(j, i);
+      ranks.append(row);
+    });
+    output.replaceChildren(title, ranks);
     svg.querySelectorAll('circle').forEach(el=>{
       const active = Number(el.dataset.index) === i;
       el.setAttribute('r',active ? 7 : 5);
@@ -66,10 +101,10 @@ export default function ({parentElement, data, setTriggerValue}) {
       });
       add('path',{d,fill:'none',stroke:colors[j],'stroke-width':2.5,'pointer-events':'none'});
     });
-    data.methods.forEach((name,j)=>{
+    data.methods.forEach((_,j)=>{
       const points=series[j];
       points.forEach(([cx,cy],i)=>{
-        const label=data.features[i]+' · '+name+' · ранг '+data.ranks[j][i];
+        const label = `${featureLabel(i)}. ${rankLabel(j, i)}.`;
         const dot=add('circle',{cx,cy,r:5,fill:colors[j],stroke:'white','stroke-width':1.4,tabindex:0,role:'button','aria-label':label});
         dot.dataset.index=i;
         const show=()=>{dot.setAttribute('r',8);output.textContent=label};

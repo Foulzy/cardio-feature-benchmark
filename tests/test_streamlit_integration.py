@@ -49,7 +49,13 @@ def test_streamlit_live_run_exports_the_saved_rankings(tmp_path, monkeypatch):
         f"{result.roc_auc:.3f}", f"{result.spearman:.3f}", "13",
     ]
     assert len(app.dataframe[0].value) == 13
+    assert len(app.get("plotly_chart")) == 1
+    assert all(heading.value != "Срез по выбранному признаку" for heading in app.subheader)
+    app.button(key="open_feature_details").click().run()
+    assert not app.exception
+    assert any(heading.value == "Срез по выбранному признаку" for heading in app.subheader)
     assert len(app.get("plotly_chart")) == 4
+    assert len(runs) == 1
     csv = download.call_args.args[1]
     actual = pd.read_csv(BytesIO(csv))
     pd.testing.assert_frame_equal(actual, result.rankings, check_dtype=False)

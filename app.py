@@ -109,6 +109,8 @@ rank_scene = st.components.v2.component(
     <div class="row"><output aria-live="polite">Выберите точку</output></div></div>""",
     css=""".scene{background:linear-gradient(145deg,#fff,#f1f7ff);border:1px solid #dce6f3;border-radius:22px;padding:14px;color:#213553;font:14px system-ui}
     .legend,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;font-weight:600}
+    output{font-size:14px;line-height:1.5}
+    output ul{margin:.25rem 0 0;padding-inline-start:1.25rem;font-weight:400}
     svg{width:100%;display:block;user-select:none}circle{cursor:pointer}
     button{border:1px solid #ceddf5;border-radius:12px;background:white;color:#315ce0;padding:8px}""",
     js=Path(__file__).with_name("ranks.js").read_text(encoding="utf-8"),
@@ -384,22 +386,11 @@ def apply_styles() -> None:
         .stButton > button, [data-testid="stDownloadButton"] button { transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }
         .stButton > button:hover, [data-testid="stDownloadButton"] button:hover { transform:translateY(-2px); box-shadow:0 15px 26px rgba(53,106,230,.18); }
         .section-intro { color:var(--muted); font-size:.98rem; line-height:1.55; }
-        a.detail-link {
-            display:flex; align-items:center; gap:.75rem; padding:.75rem 1rem;
-            border:1px solid #c8dafa; border-radius:16px; background:linear-gradient(110deg,#f6faff,#e9f2ff);
-            box-shadow:0 6px 16px #2849870d; text-decoration:none !important;
-            transition:background .2s, box-shadow .2s;
+        .st-key-open_feature_details button {
+            border-color:#c8dafa; border-radius:16px;
+            background:linear-gradient(110deg,#f6faff,#e9f2ff);
+            color:#234dad;
         }
-        .detail-link strong {color:#234dad; font-size:.95rem; line-height:1.3}
-        .detail-link small {display:block; color:#506587; font-size:.82rem}
-        .detail-link::after {
-            content:"↓"; margin-left:auto; background:#315fd2; color:white; border-radius:50%;
-            flex:0 0 2.2rem; text-align:center; line-height:2.2rem; font-size:1.3rem;
-            transition:transform .2s;
-        }
-        a.detail-link:hover {background:#e2eeff; box-shadow:0 8px 20px #2849871c}
-        a.detail-link:hover::after {transform:translateY(2px)}
-        a.detail-link:focus-visible {outline:3px solid var(--blue); outline-offset:3px}
         .feature-card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:1rem 1.15rem; margin:.5rem 0; box-shadow:0 8px 24px rgba(56,94,142,.07); }
         .feature-card strong { display:block; font-size:1.12rem; margin-bottom:.3rem; }
         .feature-card span { color:var(--muted); font-size:.9rem; }
@@ -529,6 +520,60 @@ def reset_parameters():
     st.session_state.update(run_seed=42, run_test_size=0.2, run_repeats=10, run_shap=False)
 
 
+def render_feature_details(view, feature_names, *, scroll_to_section):
+    st.subheader("Срез по выбранному признаку", anchor="feature-details")
+    selected = st.selectbox(
+        "Выберите признак или нажмите точку на графике", feature_names, key="detail_feature"
+    )
+    if scroll_to_section:
+        st.html(
+            """<script>
+            requestAnimationFrame(() => {
+                document.getElementById("feature-details")?.scrollIntoView({block: "start"});
+            });
+            </script>""",
+            unsafe_allow_javascript=True,
+        )
+    st.caption("Наведите на точку, чтобы увидеть значения. Первый график показывает оценки методов. Следующие два описывают исходные данные внутри классов; они не означают причинную связь.")
+    # Plotly's 3D canvas can consume wheel events even with camera controls disabled.
+    st.html("""
+        <style>
+        [class*="st-key-fixed3d_"], [class*="st-key-fixed3d_"] * {
+            touch-action: pan-y pinch-zoom !important;
+        }
+        </style>
+        <script>
+        if (!window.cardioScrollInstalled) {
+            const passToPage = event => {
+                if (event.target.closest?.('[class*="st-key-fixed3d_"]')) {
+                    event.stopPropagation();
+                }
+            };
+            for (const type of ['wheel', 'touchmove']) {
+                document.addEventListener(type, passToPage, {capture:true, passive:true});
+            }
+            window.cardioScrollInstalled = true;
+        }
+        </script>
+    """, unsafe_allow_javascript=True)
+    render_fixed_chart(feature_importance_chart(view, selected), "fixed3d_importance")
+
+    try:
+        from cardio_benchmark.data import load_cleveland
+        features, target = load_cleveland(cleveland_path())
+    except (ImportError, OSError, ValueError) as error:
+        st.info(f"Графики исходных данных недоступны: {error}")
+    else:
+        distribution, association = feature_data_charts(features, target, selected)
+        left, right = st.columns(2)
+        with left:
+            render_fixed_chart(distribution, "fixed3d_distribution")
+            st.caption("Доли внутри каждого класса. Для числовых признаков показаны интервалы, на оси — их левые границы.")
+        with right:
+            render_fixed_chart(association, "fixed3d_association")
+            st.caption("Для числового признака — корреляции Спирмена; для категориального — доля класса 1 по значениям.")
+
+
 def main() -> None:
     apply_styles()
     if st.sidebar.toggle("Тёмная тема", key="night"):
@@ -582,6 +627,7 @@ def main() -> None:
             st.session_state["benchmark_config"] = dict(view.config or config)
             st.session_state["run_count"] = st.session_state.get("run_count", 0) + 1
             st.session_state["just_completed"] = True
+            st.session_state["show_feature_details"] = False
         except Exception as error:  # UI boundary: turn API failures into a useful message.
             st.error(f"Не удалось выполнить сравнение: {error}")
 
@@ -611,7 +657,7 @@ def main() -> None:
         st.caption("Спирмен не определён: один из наборов рангов не меняется или содержит только одинаковые значения.")
 
     st.info(run_insight(table))
-    st.caption("Ранг 1 — самый высокий. По горизонтали — признаки, цвет линии обозначает метод. Нажмите на точку, чтобы увидеть три среза.")
+    st.caption("Ранг 1 — самый высокий. По горизонтали — признаки, цвет линии обозначает метод. Нажмите на точку, чтобы выбрать признак, затем откройте его графики кнопкой под обзором рангов.")
     chart_col, table_col = st.columns([1.25, 1], gap="large")
     with chart_col:
         st.subheader("Обзор рангов")
@@ -629,58 +675,23 @@ def main() -> None:
         st.caption("Коэффициенты Спирмена между полными рейтингами текущего прогона. При новом запуске с другими параметрами сетка пересчитывается.")
         st.plotly_chart(agreement_chart(table), theme=None, width="stretch", config={"displayModeBar": False})
 
-    st.subheader("Срез по выбранному признаку", anchor="feature-details")
     feature_names = table["Признак"].tolist()
     if clicked in feature_names and clicked != st.session_state.get("detail_feature"):
         st.session_state["detail_feature"] = clicked
         st.rerun()
     elif st.session_state.get("detail_feature") not in feature_names:
         st.session_state["detail_feature"] = feature_names[0]
-    selected = st.selectbox("Выберите признак или нажмите точку на графике", feature_names, key="detail_feature")
-    chart_col.markdown(
-        f'<a class="detail-link" href="#feature-details" target="_self">'
-        f'<span><strong>Перейти к трём графикам</strong><small>Признак · {escape(selected)}</small></span></a>',
-        unsafe_allow_html=True,
+    feature = st.session_state["detail_feature"]
+    open_details = chart_col.button(
+        f"Перейти к трём графикам · {feature}",
+        key="open_feature_details",
+        icon=":material/arrow_downward:",
+        width="stretch",
     )
-    st.caption("Наведите на точку, чтобы увидеть значения. Первый график показывает оценки методов. Следующие два описывают исходные данные внутри классов; они не означают причинную связь.")
-    # Plotly's 3D canvas can consume wheel events even with camera controls disabled.
-    st.html("""
-        <style>
-        [class*="st-key-fixed3d_"], [class*="st-key-fixed3d_"] * {
-            touch-action: pan-y pinch-zoom !important;
-        }
-        </style>
-        <script>
-        if (!window.cardioScrollInstalled) {
-            const passToPage = event => {
-                if (event.target.closest?.('[class*="st-key-fixed3d_"]')) {
-                    event.stopPropagation();
-                }
-            };
-            for (const type of ['wheel', 'touchmove']) {
-                document.addEventListener(type, passToPage, {capture:true, passive:true});
-            }
-            window.cardioScrollInstalled = true;
-        }
-        </script>
-    """, unsafe_allow_javascript=True)
-    render_fixed_chart(feature_importance_chart(view, selected), "fixed3d_importance")
-
-    try:
-        from cardio_benchmark.data import NUMERIC_FEATURES, load_cleveland
-        features, target = load_cleveland(cleveland_path())
-    except (ImportError, OSError, ValueError) as error:
-        st.info(f"Графики исходных данных недоступны: {error}")
-    else:
-        distribution, association = feature_data_charts(features, target, selected)
-        left, right = st.columns(2)
-        with left:
-            render_fixed_chart(distribution, "fixed3d_distribution")
-            st.caption("Доли внутри каждого класса. Для числовых признаков показаны интервалы, на оси — их левые границы.")
-        with right:
-            render_fixed_chart(association, "fixed3d_association")
-            st.caption("Для числового признака — корреляции Спирмена; для категориального — доля класса 1 по значениям.")
-
+    if open_details:
+        st.session_state["show_feature_details"] = True
+    if st.session_state.get("show_feature_details"):
+        render_feature_details(view, feature_names, scroll_to_section=open_details)
 
     st.subheader("Результат запуска")
     config = st.session_state.get("benchmark_config", {})
