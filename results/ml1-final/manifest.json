@@ -1,0 +1,46 @@
+{
+  "commit": "f287a3b71c688f772b4d6289d1535a02d5eead93",
+  "python": "3.12.10",
+  "data_sha256": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "test_size": 0.2,
+  "train_rows": 242,
+  "test_rows": 61,
+  "split": "stratified train/test; seed also controls model and methods",
+  "metric": "roc_auc",
+  "permutations": 10,
+  "trees": 100,
+  "methods": [
+    "boruta",
+    "mdi",
+    "mdi_oob",
+    "permutation",
+    "shap"
+  ],
+  "include_shap": true,
+  "boruta": {
+    "max_iter": 50,
+    "alpha": 0.05
+  },
+  "packages": {
+    "numpy": "2.5.5",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.10.0",
+    "scipy": "1.18.1",
+    "shap": "0.54.1",
+    "streamlit": "1.68.0"
+  },
+  "limitations": "Splits overlap. Agreement and stability are descriptive. No clinical validation.",
+  "commit_source": "git rev-parse HEAD in clean host checkout mounted read-only. Git absent from container."
+}
