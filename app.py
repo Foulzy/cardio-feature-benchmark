@@ -35,15 +35,17 @@ st.set_page_config(page_title="Cardio Feature Lab", page_icon="♡", layout="wid
 
 def cleveland_path() -> Path:
     """Keep a verified copy for local runs and hosted Streamlit."""
-    from cardio_benchmark.data import CLEVELAND_URL, DEFAULT_DATA_PATH
+    from cardio_benchmark.data import CLEVELAND_URL, DEFAULT_DATA_PATH, CLEVELAND_SHA
 
     path = Path(DEFAULT_DATA_PATH)
     if path.is_file():
+        if path.stat().st_size > 100_000 or hashlib.sha256(path.read_bytes()).hexdigest() != CLEVELAND_SHA:
+            raise ValueError("Контрольная сумма Cleveland не совпала.")
         return path
     with urlopen(CLEVELAND_URL, timeout=30, context=ssl.create_default_context(cafile=certifi.where())) as response:
-        content = response.read()
+        content = response.read(100_001)
     digest = hashlib.sha256(content).hexdigest()
-    if digest != "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8":
+    if digest != CLEVELAND_SHA:
         raise ValueError("Контрольная сумма датасета Cleveland не совпала.")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
@@ -68,6 +70,7 @@ def load_runner() -> tuple[Callable[[Mapping[str, Any]], Mapping[str, Any]], boo
                 seed=config["seed"],
                 test_size=config["test_size"],
                 n_repeats=config["n_repeats"],
+                include_boruta=config.get("include_boruta", False),
                 include_shap=config.get("include_shap", False),
             )
         )
@@ -100,6 +103,9 @@ def rankings_frame(view: BenchmarkView) -> pd.DataFrame:
     if "shap" in rank.columns:
         table["Ранг SHAP"] = rank["shap"].values
         table["Важность SHAP"] = importance["shap"].values
+    if "boruta" in rank.columns:
+        table["Ранг Boruta"] = rank["boruta"].values
+        table["Важность Boruta"] = importance["boruta"].values
     return table.sort_values(["Ранг MDI", "Признак"]).reset_index(drop=True)
 
 
@@ -262,7 +268,7 @@ def append_feedback(row: tuple) -> None:
 
 def save_feedback(row: tuple) -> None:
     try:
-        config = st.secrets.get("feedback_google")
+        config = None if os.getenv("CARDIO_LOCAL_LAB") == "1" else st.secrets.get("feedback_google")
     except FileNotFoundError:
         config = None
     if config is None:
@@ -287,6 +293,9 @@ def save_feedback(row: tuple) -> None:
 
 
 def render_feedback() -> None:
+    if os.getenv("CARDIO_LOCAL_LAB") == "1":
+        st.caption("Локальная лаборатория · отправка отзывов отключена.")
+        return
     st.subheader("Обратная связь")
     st.caption("Пять коротких вопросов об удобстве и корректности работы сайта. Не указывайте личные медицинские данные.")
     with st.form("feedback_form", clear_on_submit=False):
@@ -517,7 +526,7 @@ def render_tables(table, columns):
 
 
 def reset_parameters():
-    st.session_state.update(run_seed=42, run_test_size=0.2, run_repeats=10, run_shap=False)
+    st.session_state.update(run_seed=42, run_test_size=0.2, run_repeats=10, run_shap=False, run_boruta=False)
 
 
 def render_feature_details(view, feature_names, *, scroll_to_section):
@@ -574,10 +583,37 @@ def render_feature_details(view, feature_names, *, scroll_to_section):
             st.caption("Для числового признака — корреляции Спирмена; для категориального — доля класса 1 по значениям.")
 
 
+def open_section(name):
+    st.session_state.section = name
+
+
 def main() -> None:
+    if "section" not in st.session_state and st.query_params.get("view") == "network":
+        st.session_state.update(section="Сеть признаков", night=True)
     apply_styles()
+    st.html(Path(__file__).with_name("controls.css"))
     if st.sidebar.toggle("Тёмная тема", key="night"):
         st.html(Path(__file__).with_name("night.css"))
+    pages = ["Методы важности", "Сеть признаков", "Выборки и обучение", "Сравнить модели"]
+    local = os.getenv("CARDIO_LOCAL_LAB") == "1"
+    if local:
+        pages.append("Загрузить CSV")
+    section = st.sidebar.radio("Раздел", pages, key="section")
+    if section != st.session_state.get("last_section"):
+        st.session_state.pop("comparison_report", None)
+        st.session_state.last_section = section
+    if section in ("Сравнить модели", "Загрузить CSV"):
+        from comparison_view import show_comparison
+        show_comparison(section == "Загрузить CSV")
+        return
+    if section == "Сеть признаков":
+        from network import render_network
+        render_network()
+        return
+    if section == "Выборки и обучение":
+        from ml1_view import show_protocol
+        show_protocol()
+        return
     st.markdown(rank_background(), unsafe_allow_html=True)
     st.markdown(
         """<section class="hero"><div class="eyebrow">Cardio Feature Lab</div>
@@ -586,6 +622,12 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
+    st.button("Открыть сеть признаков", icon=":material/hub:", width="stretch",
+              on_click=open_section, args=("Сеть признаков",), key="goto_network")
+    with st.container(horizontal=True, gap="small"):
+        st.button("Сравнить модели", type="primary", on_click=open_section, args=("Сравнить модели",), key="goto_models")
+        if local:
+            st.button("Загрузить CSV", icon=":material/upload:", on_click=open_section, args=("Загрузить CSV",), key="goto_csv")
     try:
         runner, is_demo = load_runner()
     except ImportError as error:
@@ -604,10 +646,11 @@ def main() -> None:
         st.header("Параметры запуска")
         run_clicked = st.button("Запустить сравнение", type="primary", width="stretch", key="start_run")
         progress = st.empty()
-        seed = st.number_input("Seed", min_value=0, value=42, step=1, key="run_seed")
+        seed = st.number_input("Seed", min_value=0, max_value=4294967295, value=42, step=1, key="run_seed")
         test_size = st.slider("Отложенная доля", 0.1, 0.4, 0.2, 0.05, key="run_test_size")
         repeats = st.slider("Число перестановок", 5, 30, 10, key="run_repeats")
         include_shap = st.checkbox("Добавить SHAP", value=False, disabled=is_demo, key="run_shap")
+        include_boruta = st.checkbox("Добавить Boruta", disabled=is_demo, key="run_boruta")
         st.caption("Метрика модели: ROC‑AUC")
         st.button("Сбросить параметры", icon=":material/restart_alt:", key="reset_run",
                   width="stretch", on_click=reset_parameters)
@@ -616,7 +659,7 @@ def main() -> None:
         st.markdown('<span class="mode-pill">Учебный пример · 3 признака</span>', unsafe_allow_html=True)
 
     if run_clicked:
-        config = {"seed": int(seed), "test_size": float(test_size), "n_repeats": int(repeats), "metric": "roc_auc", "include_shap": include_shap}
+        config = {"seed": int(seed), "test_size": float(test_size), "n_repeats": int(repeats), "metric": "roc_auc", "include_shap": include_shap, "include_boruta": include_boruta}
         try:
             show_ecg(progress)
             try:
@@ -628,8 +671,10 @@ def main() -> None:
             st.session_state["run_count"] = st.session_state.get("run_count", 0) + 1
             st.session_state["just_completed"] = True
             st.session_state["show_feature_details"] = False
-        except Exception as error:  # UI boundary: turn API failures into a useful message.
-            st.error(f"Не удалось выполнить сравнение: {error}")
+        except Exception:  # Do not expose paths or internal exception text.
+            st.session_state.pop("benchmark_view", None)
+            st.error("Проверьте Cleveland, его контрольную сумму и настройки запуска.")
+            return
 
     view: BenchmarkView | None = st.session_state.get("benchmark_view")
     if view is None:
@@ -657,6 +702,8 @@ def main() -> None:
         st.caption("Спирмен не определён: один из наборов рангов не меняется или содержит только одинаковые значения.")
 
     st.info(run_insight(table))
+    if view.config.get("include_boruta"):
+        st.caption("Boruta обучает вспомогательные леса на train и считает долю побед над теневыми признаками. У методов разные шкалы, сравнивайте ранги.")
     st.caption("Ранг 1 — самый высокий. По горизонтали — признаки, цвет линии обозначает метод. Нажмите на точку, чтобы выбрать признак, затем откройте его графики кнопкой под обзором рангов.")
     chart_col, table_col = st.columns([1.25, 1], gap="large")
     with chart_col:

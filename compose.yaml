@@ -2,16 +2,27 @@ services:
   dashboard:
     build: .
     image: cardio-feature-benchmark-final-dashboard:latest
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    cpus: 3
+    pids_limit: 160
     ports:
       - "127.0.0.1:8502:8501"
     environment:
       FEEDBACK_DB_PATH: /var/lib/feedback/reviews.sqlite3
+      CARDIO_LOCAL_LAB: ${CARDIO_LOCAL_LAB:-0}
     volumes:
       - ./.feedback:/var/lib/feedback
 
   reviews:
     image: cardio-feature-benchmark-final-dashboard:latest
     command: ["python", "-m", "streamlit", "run", "reviews_viewer.py", "--server.address=0.0.0.0"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+    cpus: 3
+    pids_limit: 160
     ports:
       - "127.0.0.1:8503:8501"
     environment:

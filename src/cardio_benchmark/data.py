@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+CLEVELAND_SHA = "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8"
 CLEVELAND_URL = (
     "https://archive.ics.uci.edu/ml/machine-learning-databases/heart-disease/"
     "processed.cleveland.data"

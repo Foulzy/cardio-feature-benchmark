@@ -18,6 +18,7 @@ const methodLabels = {
   MDI: 'По разбиениям в деревьях модели',
   Permutation: 'По падению качества при перемешивании признака',
   'MDI-OOB': 'По прогнозам деревьев на данных вне их обучения',
+  Boruta: 'По доле побед над теневыми признаками',
   SHAP: 'По вкладу признака в прогнозы',
 };
 
@@ -27,7 +28,7 @@ export default function ({parentElement, data, setTriggerValue}) {
   root.style.background = data.dark ? '#101f35' : '';
   root.style.borderColor = data.dark ? '#314862' : '';
   root.style.color = data.dark ? '#ecf4ff' : '';
-  const colors = data.dark ? ['#78aaff','#49dacc','#ffb360','#cf98ff'] : ['#315ce0','#00857c','#ce721d','#9251be'];
+  const colors = data.dark ? ['#78aaff','#49dacc','#ffb360','#cf98ff','#ff719c'] : ['#315ce0','#00857c','#ce721d','#9251be','#c24970'];
   const n = data.features.length, m = data.methods.length;
   if(data.manual) root.dataset.selected=data.manual;
   const output = root.querySelector('output');

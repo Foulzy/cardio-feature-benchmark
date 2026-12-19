@@ -24,3 +24,23 @@ html, body, .stApp, [data-testid="stAppViewContainer"] { color-scheme:dark !impo
 [data-testid="stDataFrame"] canvas {filter:invert(1) hue-rotate(180deg)}
 [data-testid="stDataFrame"] {background:#101f35}
 [data-testid="stSidebar"] hr {border-color:#38516d}
+
+:root {
+  --glass-ink:#e7dcff;
+  --glass-surface:linear-gradient(112deg,#404362e8,#2e2c48e8);
+  --glass-edge:#a895e1;
+  --glass-base:#2a2545;
+  --glass-glow:#9474fc69;
+  --glass-flare:#72edff;
+  --glass-focus:#ffe28d;
+  --glass-primary:linear-gradient(108deg,#2c6184 0%,#215389 49%,#304c9a 100%);
+  --glass-primary-ink:#ffffff;
+  --glass-primary-edge:#8be3ff;
+  --glass-primary-base:#1f4687;
+  --glass-primary-glow:#2789ff78;
+}
+:root {
+  --accent-ring:#92bef0;--accent-fill:#87f0ff;--selected-border:#74cbfa;
+  --selected-fill:linear-gradient(112deg,#173e5c,#303359);
+  --glint:rgba(193,233,255,.22);--control-back:rgba(27,50,82,.6)
+}

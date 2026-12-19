@@ -1,3 +1,5 @@
+import hashlib
+from cardio_benchmark import data as source_data
 from copy import deepcopy
 from pathlib import Path
 from io import BytesIO
@@ -33,6 +35,8 @@ def test_live_ui_preserves_four_methods_on_export(tmp_path, monkeypatch):
     frame = pd.DataFrame({name: (rows // i) % (i + 2) for i, name in enumerate(FEATURES, 1)})
     frame[TARGET] = (rows % 4 >= 2).astype(int)
     frame.to_csv("data/processed.cleveland.data", header=False, index=False)
+    digest = hashlib.sha256(source_data.DEFAULT_DATA_PATH.read_bytes()).hexdigest()
+    monkeypatch.setattr(source_data, "CLEVELAND_SHA", digest)
     download = Mock(wraps=st.download_button)
     monkeypatch.setattr(st, "download_button", download)
     app = AppTest.from_file(str(root / "app.py"), default_timeout=60).run()

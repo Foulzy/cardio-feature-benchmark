@@ -40,8 +40,10 @@ def _resolve_feature_names_out(
     mapped = list(numeric_features)
     if categorical_features:
         encoder = preprocessor.named_transformers_["cat"].named_steps["onehot"]
-        for column, categories in zip(categorical_features, encoder.categories_, strict=True):
-            mapped.extend([column] * len(categories))
+        infrequent = getattr(encoder, "infrequent_categories_", [None] * len(categorical_features))
+        for column, levels, rare in zip(categorical_features, encoder.categories_, infrequent, strict=True):
+            count = len(levels) if rare is None else len(levels) - len(rare) + 1
+            mapped.extend([column] * count)
     return mapped
 
 
@@ -53,6 +55,7 @@ def train_random_forest(
     test_size: float = 0.2,
     seed: int = 42,
     n_estimators: int = 100,
+    *, min_frequency: int | None = None,
 ) -> TrainingResult:
     """Обучает пайплайн предобработки + RandomForestClassifier и считает ROC-AUC на тесте."""
     if not isinstance(x, pd.DataFrame):
@@ -93,6 +96,12 @@ def train_random_forest(
         random_state=seed,
     )
 
+    return fit_forest_split(x_train, y_train, x_test, y_test, num_cols, cat_cols,
+                            seed, n_estimators, min_frequency)
+
+
+def forest_pipeline(num_cols, cat_cols, seed=42, n_estimators=100, min_frequency=None):
+    """Build the same unfitted pipeline for the benchmark and comparison screens."""
     numeric_transformer = Pipeline(
         steps=[
             ("imputer", SimpleImputer(keep_empty_features=True, strategy="median")),
@@ -102,7 +111,7 @@ def train_random_forest(
     categorical_transformer = Pipeline(
         steps=[
             ("imputer", SimpleImputer(keep_empty_features=True, strategy="most_frequent")),
-            ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False)),
+            ("onehot", OneHotEncoder(handle_unknown="ignore", sparse_output=False, min_frequency=min_frequency)),
         ]
     )
 
@@ -122,13 +131,18 @@ def train_random_forest(
         random_state=seed,
     )
 
-    pipeline = Pipeline(
+    return Pipeline(
         steps=[
             ("preprocess", preprocessor),
             ("rf", classifier),
         ]
     )
 
+
+def fit_forest_split(x_train, y_train, x_test, y_test, num_cols, cat_cols,
+                     seed=42, n_estimators=100, min_frequency=None):
+    original_features = list(x_train)
+    pipeline = forest_pipeline(num_cols, cat_cols, seed, n_estimators, min_frequency)
     pipeline.fit(x_train, y_train)
 
     rf_step: RandomForestClassifier = pipeline.named_steps["rf"]
@@ -152,7 +166,7 @@ def train_random_forest(
             "Длина transformed_to_original не совпадает с длиной feature_importances_."
         )
 
-    actual_test_ratio = float(len(x_test) / len(x_filtered))
+    actual_test_ratio = float(len(x_test) / (len(x_train) + len(x_test)))
     class_counts_train = y_train.value_counts().sort_index().to_dict()
     class_counts_test = y_test.value_counts().sort_index().to_dict()
 

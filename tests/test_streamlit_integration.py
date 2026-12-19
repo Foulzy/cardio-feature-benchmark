@@ -1,3 +1,5 @@
+import hashlib
+from cardio_benchmark import data as source_data
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
@@ -22,6 +24,8 @@ def test_streamlit_live_run_exports_the_saved_rankings(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     DEFAULT_DATA_PATH.parent.mkdir()
     sample.to_csv(DEFAULT_DATA_PATH, index=False, header=False)
+    digest = hashlib.sha256(source_data.DEFAULT_DATA_PATH.read_bytes()).hexdigest()
+    monkeypatch.setattr(source_data, "CLEVELAND_SHA", digest)
     runs = []
     real_runner = benchmark.run_benchmark
 
@@ -78,5 +82,6 @@ def test_streamlit_explains_missing_cleveland(tmp_path, monkeypatch):
 
     assert not app.exception
     assert len(app.error) == 1
-    assert "нет доступа к UCI" in app.error[0].value
+    assert "Проверьте Cleveland" in app.error[0].value
+    assert "нет доступа к UCI" not in app.error[0].value
     assert not app.metric

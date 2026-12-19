@@ -9,7 +9,7 @@ from typing import Any
 
 
 METHODS = ("mdi", "permutation", "mdi_oob")
-OPTIONAL_METHODS = ("shap",)
+OPTIONAL_METHODS = ("shap", "boruta")
 
 
 @dataclass(frozen=True)
